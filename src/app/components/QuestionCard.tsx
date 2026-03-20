@@ -78,7 +78,7 @@ export function QuestionCard({
             : 'bg-purple-500 text-white hover:bg-purple-600'
         }`}
       >
-        {isChecked ? 'تم التحقق' : 'تحقق من الإجابة'}
+{isChecked ? 'تم التحقق ✓' : 'تحقق من الإجابة'}
       </button>
     </div>
   );

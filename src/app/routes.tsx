@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { SignUpPage } from "@/pages/SignUpPage";
@@ -7,15 +7,23 @@ import { SubjectPage } from "@/pages/SubjectPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { QuizPage } from "@/pages/QuizPage";
 import { LandingPage } from "@/pages/LandingPage";
+import { loadStoredToken } from "@/services/api";
+
+const hasToken = () => Boolean(loadStoredToken());
+
+const withAuth =
+  (Page: () => JSX.Element) =>
+  () =>
+    hasToken() ? <Page /> : <Navigate to="/login" replace />;
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    Component: LandingPage,
+    element: hasToken() ? <Navigate to="/home" replace /> : <Navigate to="/login" replace />,
   },
   {
     path: "/home",
-    Component: HomePage,
+    Component: withAuth(HomePage),
   },
   {
     path: "/login",
@@ -26,30 +34,27 @@ export const router = createBrowserRouter([
     Component: SignUpPage,
   },
   {
+    path: "/landing",
+    Component: withAuth(LandingPage),
+  },
+  {
     path: "/sections/:id",
-    Component: SectionPage,
+    Component: withAuth(SectionPage),
   },
   {
     path: "/subjects/:id",
-    Component: SubjectPage,
+    Component: withAuth(SubjectPage),
   },
   {
     path: "/lessons/:id",
-    Component: LessonPage,
+    Component: withAuth(LessonPage),
   },
   {
     path: "/quiz/:id",
-    Component: QuizPage,
+    Component: withAuth(QuizPage),
   },
   {
     path: "*",
-    element: (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center" dir="rtl">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">404</h1>
-          <p className="text-gray-600">الصفحة غير موجودة</p>
-        </div>
-      </div>
-    ),
+    element: <Navigate to="/login" replace />,
   },
 ]);

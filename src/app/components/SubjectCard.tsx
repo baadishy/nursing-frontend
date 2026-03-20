@@ -38,7 +38,7 @@ export function SubjectCard({
         {/* Content */}
         <div className="flex-1 text-right">
           <div className="text-sm text-gray-500 mb-1">
-            الفصل {chapterNumber}
+الفصل {chapterNumber}
           </div>
           <h3 className="font-bold text-gray-900 mb-2">
             {title}
@@ -47,7 +47,7 @@ export function SubjectCard({
             {description}
           </p>
           <div className="text-sm text-gray-500">
-            {lessonCount} دروس
+{lessonCount} درس
           </div>
         </div>
         

@@ -39,7 +39,7 @@ export function LessonCard({
             {title}
           </h3>
           <p className="text-sm text-gray-500">
-            {customSubtitle || `${objectives} أهداف تعليمية`}
+{customSubtitle || `${objectives} هدف تعليمي`}
           </p>
         </div>
         

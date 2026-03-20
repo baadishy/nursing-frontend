@@ -1,80 +1,151 @@
-import { ChevronRight, GraduationCap, BookOpen, MessageCircle, Target, HeartPulse, Activity, GitBranch, Book } from 'lucide-react';
-import { SubjectCard } from '@/app/components/SubjectCard';
-import { useNavigate, useParams } from 'react-router';
+import {
+  Activity,
+  BookOpen,
+  ChevronRight,
+  GraduationCap,
+  MessageCircle,
+  Target,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { SubjectCard } from "@/app/components/SubjectCard";
+import { useNavigate, useParams } from "react-router";
+import {
+  Category,
+  fetchCategoriesBySection,
+  fetchLessonsBySubject,
+  fetchSections,
+  fetchSubjectsByCategory,
+  Subject,
+} from "@/services/api";
+import { LanguageSwitch } from "@/app/components/LanguageSwitch";
+import { useLanguage } from "@/contexts/LanguageContext";
+
+const colors = ["#8B5CF6", "#3B82F6", "#10B981", "#14B8A6", "#EF4444"];
+const icons = [Activity, MessageCircle, Target, GraduationCap, BookOpen];
+
+interface SubjectWithMeta extends Subject {
+  categoryName: string;
+  lessonsCount: number;
+}
 
 export function SectionPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { dir, lang } = useLanguage();
+  const t = useCallback(
+    (ar: string, en: string) => (lang === "ar" ? ar : en),
+    [lang],
+  );
 
-  const subjects = [
-    {
-      chapterNumber: 1,
-      title: 'أساسيات الممارسة التمريضية',
-      description: 'تعرف على تعريفات التمريض والمعايير المهنية والاتجاهات وسلامة المريض',
-      lessonCount: 6,
-      color: '#8B5CF6',
-      icon: <Activity className="w-7 h-7" />,
+  const [sectionName, setSectionName] = useState<string>(t("القسم", "Section"));
+  const [sectionGrade, setSectionGrade] = useState<string | null>(null);
+  const [subjects, setSubjects] = useState<SubjectWithMeta[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const chooseLangText = useCallback(
+    (text?: string, textAr?: string) => {
+      if (lang === "ar") return textAr || text || "";
+      return text || textAr || "";
     },
-    {
-      chapterNumber: 2,
-      title: 'التواصل',
-      description: 'أتقن تقنيات التواصل العلاجي للرعاية الفعالة للمريض',
-      lessonCount: 4,
-      color: '#3B82F6',
-      icon: <MessageCircle className="w-7 h-7" />,
-    },
-    {
-      chapterNumber: 3,
-      title: 'التفكير النقدي في ممارسة التمريض',
-      description: 'طور مهارات التفكير النقدي وأثقن العملية التمريضية',
-      lessonCount: 3,
-      color: '#10B981',
-      icon: <Target className="w-7 h-7" />,
-    },
-    {
-      chapterNumber: 4,
-      title: 'التقييم الصحي والفحص البدني',
-      description: 'تعرف لى أنواع التقييم التمريضي وجمع البيانات والتوثيق وتقنيات الفحص البدني',
-      lessonCount: 3,
-      color: '#14B8A6',
-      icon: <HeartPulse className="w-7 h-7" />,
-    },
-    {
-      chapterNumber: 5,
-      title: 'الأسس الفسيولوجية للممارسة التمريضية',
-      description: 'تعرف على الاحتياجات الشائعة وضرر ماسلو والسلوك والأكسدة والتغذية',
-      lessonCount: 3,
-      color: '#10B981',
-      icon: <GitBranch className="w-7 h-7" />,
-    },
-    {
-      chapterNumber: 6,
-      title: 'الاحتياجات الفسيولوجية: الإخراج والراحة والنشاط',
-      description: 'تعرف على الإخراج البول والمعوي، والراحة والنوم وسلامة الجلد والنشاط الحياة اليومية',
-      lessonCount: 3,
-      color: '#EF4444',
-      icon: <Activity className="w-7 h-7" />,
-    },
-  ];
+    [lang]
+  );
+
+  useEffect(() => {
+    if (!id) {
+      navigate("/home");
+      return;
+    }
+
+    const load = async () => {
+      try {
+        setLoading(true);
+        const [sectionsRes, categoriesRes] = await Promise.all([
+          fetchSections(),
+          fetchCategoriesBySection(id),
+        ]);
+
+        const matchedSection = sectionsRes.data.find((s) => s._id === id);
+        setSectionName(
+          chooseLangText(matchedSection?.name, matchedSection?.nameAr) ||
+            t("القسم", "Section")
+        );
+        setSectionGrade(matchedSection?.grade ?? null);
+
+        const categoriesData: Category[] = categoriesRes.data;
+
+        const subjectPromises = await Promise.all(
+          categoriesData.map(async (cat) => {
+            const subjectRes = await fetchSubjectsByCategory(cat._id);
+            return subjectRes.data.map((subject) => ({
+              ...subject,
+              categoryName: chooseLangText(cat.name, cat.nameAr),
+            }));
+          }),
+        );
+
+        const flatSubjects = subjectPromises.flat().map((subject) => ({
+          ...subject,
+          name: chooseLangText(subject.name, subject.nameAr),
+          description: chooseLangText(
+            subject.description || "",
+            subject.descriptionAr || ""
+          ),
+        }));
+
+        const withLessonCounts = await Promise.all(
+          flatSubjects.map(async (subject) => {
+            try {
+              const lessons = await fetchLessonsBySubject(subject._id);
+              return { ...subject, lessonsCount: lessons.data.length };
+            } catch {
+              return { ...subject, lessonsCount: 0 };
+            }
+          }),
+        );
+
+        setSubjects(withLessonCounts);
+      } catch (err: any) {
+        const message =
+          err?.response?.data?.message ||
+          t("فشل جلب تفاصيل القسم.", "Failed to load section details.");
+        setError(message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    load();
+  }, [id, lang]);
+
+  const cards = useMemo(() => subjects, [subjects]);
 
   return (
-    <div className="min-h-screen bg-gray-50" dir="rtl">
+    <div className="min-h-screen bg-gray-50" dir={dir}>
+      <LanguageSwitch />
       {/* Header */}
       <div className="bg-white border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-6 py-6">
           <div className="flex items-center justify-between">
-            <button 
-              onClick={() => navigate('/home')}
+            <button
+              onClick={() => navigate("/home")}
               className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors"
             >
               <ChevronRight className="w-6 h-6 text-gray-700" />
             </button>
             <div className="text-right">
               <h1 className="font-bold text-gray-900 text-xl mb-1">
-                أساسيات التمريض
+                {sectionName}
               </h1>
+              {sectionGrade && (
+                <span className="inline-flex items-center text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded-md">
+                  {t(`الصف ${sectionGrade}`, `Grade ${sectionGrade}`)}
+                </span>
+              )}
               <p className="text-sm text-gray-500">
-                وحدات تعليمية متاحة
+                {loading
+                  ? t("جاري التحميل...", "Loading...")
+                  : t("وحدات تعليمية متاحة", "Available topics")}
               </p>
             </div>
           </div>
@@ -83,52 +154,40 @@ export function SectionPage() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Welcome Banner */}
-        <div className="bg-gradient-to-l from-purple-100 via-blue-50 to-cyan-50 rounded-2xl p-6 mb-8">
-          <div className="flex items-center justify-between gap-6">
-            <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center flex-shrink-0">
-              <GraduationCap className="w-9 h-9 text-white" />
-            </div>
-            <div className="text-right flex-1">
-              <h2 className="font-bold text-gray-900 mb-2">
-                مرحبا بك في وحدات التعلم
-              </h2>
-              <p className="text-sm text-gray-600 leading-relaxed">
-                محتوى تفاعلي مبسط وممتع للتعلم الفعال والتحضير للامتحانات
-              </p>
-            </div>
+        {error && (
+          <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+            {error}
           </div>
-        </div>
+        )}
 
-        {/* Subject Cards */}
+        {cards.length === 0 && !loading && !error && (
+          <p className="text-gray-600">
+            {t(
+              "لا يوجد موضوع متاح لهذا القسم.",
+              "No subjects available for this section.",
+            )}
+          </p>
+        )}
+
         <div className="space-y-4">
-          {subjects.map((subject, index) => (
-            <SubjectCard
-              key={index}
-              chapterNumber={subject.chapterNumber}
-              title={subject.title}
-              description={subject.description}
-              lessonCount={subject.lessonCount}
-              color={subject.color}
-              icon={subject.icon}
-              onClick={() => navigate(`/subjects/${subject.chapterNumber}`)}
-            />
-          ))}
-        </div>
-
-        {/* Footer - Source Reference */}
-        <div className="mt-8 bg-white rounded-xl shadow-sm p-6">
-          <div className="flex items-start gap-3">
-            <div className="flex-1 text-right">
-              <div className="flex items-center justify-end gap-2 mb-2">
-                <span className="font-bold text-gray-900">المصدر المعتمد</span>
-                <Book className="w-5 h-5 text-blue-600" />
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                أساسيات التمريض - الكتاب الثاني، السنة الأولى | إعداد: د. محمد سيد محسن • صابه سليمان راشد | عبدالله شكري إسماعيل | محمد سعيد سعد د. هناء السيد محمد
-              </p>
-            </div>
-          </div>
+          {cards.map((subject, index) => {
+            const Icon = icons[index % icons.length];
+            return (
+              <SubjectCard
+                key={subject._id}
+                chapterNumber={index + 1}
+                title={subject.name}
+                description={
+                  subject.description ||
+                  t("تابع لـ", "Related to ") + subject.categoryName
+                }
+                lessonCount={subject.lessonsCount}
+                color={colors[index % colors.length]}
+                icon={<Icon className="w-7 h-7" />}
+                onClick={() => navigate(`/subjects/${subject._id}`)}
+              />
+            );
+          })}
         </div>
       </div>
 
